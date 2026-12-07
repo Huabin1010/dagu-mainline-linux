@@ -2674,7 +2674,12 @@ InstallLogHook(PUCHAR base)
  * not a fix: enter-only, so one id plus the caller's return address says
  * which path was running when the bus error arrived. */
 /* x9-x17 are caller-saved, so recording them changes nothing for the callee.
- * w14 is the ring index, w15 the site id, x16/x17 the scratch pair. */
+ * w14 is the ring index, w15 the site id, x16/x17 the scratch pair.
+ * Tail call with br: x30 still holds qcdx's return address and sp is
+ * untouched, so stack-passed arguments stay where the callee expects them.
+ * 1.0.9.0 used "blr x16; ret": blr overwrote x30 with the address of that
+ * ret, so the first hooked call to return spun on the ret forever. The last
+ * flushed breadcrumb on disk was site 4 (plast=4), a callee that returns. */
 #define PATH_THUNK(n, idv) \
     __attribute__((naked)) static VOID PathThunk##n(VOID)                    \
     {                                                                         \
@@ -2695,8 +2700,7 @@ InstallLogHook(PUCHAR base)
             "adrp x16, gPathReal\n\t"                                         \
             "add x16, x16, :lo12:gPathReal\n\t"                               \
             "ldr x16, [x16, #" #n "*8]\n\t"                                   \
-            "blr x16\n\t"                                                     \
-            "ret\n\t");                                                       \
+            "br x16\n\t");                                                    \
     }
 
 PATH_THUNK(0, 1)  /* bl 0x301D4  -> 0xAC9C0, display init entry */
